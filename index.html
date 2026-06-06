@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard SoftExpert — Implementación de Procesos</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  /* ── Tokens ── */
+  :root {
+    --bg:       #F7F6F2;
+    --surface:  #FFFFFF;
+    --surface2: #F1EFE8;
+    --border:   rgba(60,55,45,.13);
+    --border2:  rgba(60,55,45,.22);
+    --text1:    #1C1B18;
+    --text2:    #5F5E5A;
+    --text3:    #888780;
+    --green:    #1D9E75;
+    --green-bg: #E1F5EE;
+    --green-tx: #085041;
+    --blue:     #378ADD;
+    --blue-bg:  #E6F1FB;
+    --blue-tx:  #0C447C;
+    --amber:    #BA7517;
+    --amber-bg: #FAEEDA;
+    --amber-tx: #633806;
+    --red:      #E24B4A;
+    --red-bg:   #FCEBEB;
+    --red-tx:   #501313;
+    --gray-bg:  #F1EFE8;
+    --gray-tx:  #444441;
+    --purple:   #7F77DD;
+    --purple-bg:#EEEDFE;
+    --purple-tx:#3C3489;
+    --radius:   10px;
+    --radius-lg:14px;
+    --shadow:   0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+    --font: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:       #16150F;
+      --surface:  #1E1D16;
+      --surface2: #272620;
+      --border:   rgba(255,255,240,.1);
+      --border2:  rgba(255,255,240,.18);
+      --text1:    #E8E6DC;
+      --text2:    #9C9A90;
+      --text3:    #6A6860;
+      --green-bg: #04342C;
+      --green-tx: #9FE1CB;
+      --blue-bg:  #042C53;
+      --blue-tx:  #B5D4F4;
+      --amber-bg: #412402;
+      --amber-tx: #FAC775;
+      --red-bg:   #501313;
+      --red-tx:   #F7C1C1;
+      --gray-bg:  #2C2C2A;
+      --gray-tx:  #D3D1C7;
+      --purple-bg:#26215C;
+      --purple-tx:#CECBF6;
+    }
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text1);
+    font-size: 14px;
+    line-height: 1.55;
+    min-height: 100vh;
+  }
+
+  /* ── Layout ── */
+  .page { max-width: 1100px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+
+  /* ── Header ── */
+  .header {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 1rem; margin-bottom: 2rem; flex-wrap: wrap;
+  }
+  .header-left h1 {
+    font-size: 1.45rem; font-weight: 600; letter-spacing: -.02em;
+    color: var(--text1); margin-bottom: 4px;
+  }
+  .header-left p { font-size: 13px; color: var(--text2); }
+  .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 500;
+    cursor: pointer; transition: opacity .15s, transform .1s;
+    text-decoration: none; border: none;
+  }
+  .btn:hover { opacity: .82; }
+  .btn:active { transform: scale(.97); }
+  .btn-primary { background: var(--text1); color: var(--bg); }
+  .btn-ghost { background: var(--surface); color: var(--text2); border: 1px solid var(--border2); }
+  .last-updated { font-size: 11px; color: var(--text3); }
+
+  /* ── Status banner ── */
+  #status-banner {
+    padding: 10px 16px; border-radius: var(--radius); margin-bottom: 1.5rem;
+    font-size: 12px; font-weight: 500; display: none;
+  }
+  .banner-loading { background: var(--blue-bg); color: var(--blue-tx); display: flex !important; align-items: center; gap: 8px; }
+  .banner-error   { background: var(--red-bg);  color: var(--red-tx);  display: flex !important; align-items: center; gap: 8px; }
+  .banner-ok      { background: var(--green-bg);color: var(--green-tx);display: flex !important; align-items: center; gap: 8px; }
+  .spinner {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid currentColor; border-top-color: transparent;
+    animation: spin .7s linear infinite; flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Section label ── */
+  .section-label {
+    font-size: 10.5px; font-weight: 600; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--text3);
+    margin: 2rem 0 .75rem;
+  }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.1rem 1.25rem;
+    box-shadow: var(--shadow);
+  }
+  .card-title {
+    font-size: 12px; font-weight: 600; letter-spacing: .02em;
+    color: var(--text2); text-transform: uppercase; margin-bottom: .9rem;
+  }
+
+  /* ── KPI grid ── */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px; margin-bottom: .75rem;
+  }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1rem 1.1rem;
+    box-shadow: var(--shadow);
+  }
+  .kpi-label { font-size: 11px; color: var(--text2); margin-bottom: 5px; font-weight: 500; }
+  .kpi-value { font-size: 2rem; font-weight: 700; letter-spacing: -.03em; line-height: 1; }
+  .kpi-sub   { font-size: 11px; color: var(--text3); margin-top: 5px; }
+  .kv-green  { color: var(--green); }
+  .kv-blue   { color: var(--blue); }
+  .kv-amber  { color: var(--amber); }
+  .kv-red    { color: var(--red); }
+  .kv-gray   { color: var(--text3); }
+
+  /* ── Two-column layout ── */
+  .two-col {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;
+  }
+  @media (max-width: 600px) { .two-col { grid-template-columns: 1fr; } }
+
+  /* ── Progress bars ── */
+  .prog-row { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; }
+  .prog-label {
+    font-size: 12px; color: var(--text2); width: 86px;
+    flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .prog-bg {
+    flex: 1; height: 7px; background: var(--surface2);
+    border-radius: 99px; overflow: hidden;
+  }
+  .prog-fill { height: 100%; border-radius: 99px; transition: width .6s ease; }
+  .prog-pct { font-size: 11px; color: var(--text3); width: 32px; text-align: right; flex-shrink: 0; }
+
+  /* ── Badges ── */
+  .badge {
+    display: inline-block; font-size: 10.5px; font-weight: 600;
+    padding: 2px 8px; border-radius: 20px; white-space: nowrap;
+  }
+  .b-green  { background: var(--green-bg);  color: var(--green-tx); }
+  .b-blue   { background: var(--blue-bg);   color: var(--blue-tx); }
+  .b-amber  { background: var(--amber-bg);  color: var(--amber-tx); }
+  .b-red    { background: var(--red-bg);    color: var(--red-tx); }
+  .b-gray   { background: var(--gray-bg);   color: var(--gray-tx); }
+  .b-purple { background: var(--purple-bg); color: var(--purple-tx); }
+
+  /* ── Table ── */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th {
+    font-size: 10.5px; font-weight: 600; letter-spacing: .04em;
+    color: var(--text3); text-transform: uppercase;
+    text-align: left; padding: 0 10px 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  .td-name { font-weight: 600; font-size: 11.5px; line-height: 1.4; color: var(--text1); }
+  .td-area { font-size: 10.5px; color: var(--text3); margin-top: 1px; }
+  .td-note { font-size: 11px; color: var(--text2); line-height: 1.4; }
+
+  /* ── Missing fields ── */
+  .missing-item {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 9px 0; border-bottom: 1px solid var(--border);
+  }
+  .missing-item:last-child { border-bottom: none; }
+  .missing-icon { font-size: 15px; flex-shrink: 0; margin-top: 1px; }
+  .missing-name { font-size: 12px; font-weight: 600; color: var(--text1); margin-bottom: 2px; }
+  .missing-fields { font-size: 11px; color: var(--text2); margin-bottom: 3px; }
+  .missing-link {
+    font-size: 11px; color: var(--blue); text-decoration: none;
+  }
+  .missing-link:hover { text-decoration: underline; }
+
+  /* ── Global progress bar ── */
+  .global-prog { display: flex; align-items: center; gap: 14px; }
+  .global-bar-bg { flex: 1; height: 12px; background: var(--surface2); border-radius: 99px; overflow: hidden; }
+  .global-bar-fill { height: 100%; border-radius: 99px; background: var(--green); transition: width .8s ease; }
+  .global-pct { font-size: 1.2rem; font-weight: 700; color: var(--text1); min-width: 48px; text-align: right; }
+
+  /* ── Gantt ── */
+  .gantt-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .gantt-name {
+    width: 108px; font-size: 11px; color: var(--text2);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    flex-shrink: 0; cursor: default;
+  }
+  .gantt-track {
+    flex: 1; height: 13px; background: var(--surface2);
+    border-radius: 4px; position: relative; overflow: visible;
+  }
+  .gantt-bar {
+    height: 100%; border-radius: 4px; position: absolute; top: 0;
+    transition: all .4s ease;
+  }
+  .gantt-today-line {
+    position: absolute; top: -5px; bottom: -5px;
+    width: 2px; border-radius: 1px;
+    background: var(--red); opacity: .7; pointer-events: none;
+    z-index: 2;
+  }
+  .gantt-header {
+    display: flex; padding-left: 116px;
+    font-size: 10px; color: var(--text3);
+    margin-bottom: 6px; justify-content: space-between;
+  }
+  .gantt-footer {
+    display: flex; padding-left: 116px;
+    font-size: 10px; color: var(--text3);
+    margin-top: 4px; justify-content: space-between;
+  }
+  .gantt-legend {
+    display: flex; gap: 14px; flex-wrap: wrap;
+    font-size: 11px; color: var(--text2); margin-bottom: 10px;
+  }
+  .gantt-leg-item { display: flex; align-items: center; gap: 5px; }
+  .gantt-leg-dot  { width: 10px; height: 7px; border-radius: 2px; flex-shrink: 0; }
+
+  /* ── Responsable chips ── */
+  .resp-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .resp-chip {
+    display: flex; align-items: center; gap: 7px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 20px; padding: 5px 12px;
+    font-size: 12px; color: var(--text1);
+  }
+  .resp-avatar {
+    width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9px; font-weight: 700; flex-shrink: 0;
+  }
+
+  /* ── Donut legend ── */
+  .donut-wrap { display: flex; align-items: center; gap: 16px; }
+  .donut-legend { flex: 1; }
+  .dleg-row { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text2); margin-bottom: 6px; }
+  .dleg-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+
+  /* ── Footer ── */
+  footer {
+    margin-top: 3rem; padding-top: 1.5rem;
+    border-top: 1px solid var(--border);
+    font-size: 11px; color: var(--text3);
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+  }
+  footer a { color: var(--blue); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <h1>Dashboard — Implementación SoftExpert</h1>
+      <p>Avance de procesos de margen industrial · Actualización automática desde Google Sheets</p>
+    </div>
+    <div class="header-right">
+      <span class="last-updated" id="last-updated">Cargando datos…</span>
+      <button class="btn btn-ghost" onclick="loadData()">↻ Actualizar</button>
+      <a class="btn btn-primary"
+         href="https://docs.google.com/spreadsheets/d/10XixJS-B_sfvtiIg5EHZ2hQ7n85hpsxPAlTnkDupLk0/edit"
+         target="_blank">Abrir Google Sheets ↗</a>
+    </div>
+  </div>
+
+  <!-- Status banner -->
+  <div id="status-banner"></div>
+
+  <!-- KPIs -->
+  <div class="section-label">Resumen general</div>
+  <div class="kpi-grid" id="kpi-grid">
+    <div class="kpi"><div class="kpi-label">Total de tareas</div><div class="kpi-value kv-gray">—</div><div class="kpi-sub">en el plan</div></div>
+    <div class="kpi"><div class="kpi-label">Completadas</div><div class="kpi-value kv-green">—</div><div class="kpi-sub">—</div></div>
+    <div class="kpi"><div class="kpi-label">En proceso</div><div class="kpi-value kv-blue">—</div><div class="kpi-sub">—</div></div>
+    <div class="kpi"><div class="kpi-label">Detenidas</div><div class="kpi-value kv-amber">—</div><div class="kpi-sub">requieren atención</div></div>
+    <div class="kpi"><div class="kpi-label">No iniciadas</div><div class="kpi-value kv-gray">—</div><div class="kpi-sub">—</div></div>
+  </div>
+
+  <!-- Global progress -->
+  <div class="card" style="margin-bottom: 10px;">
+    <div class="card-title">Avance ponderado global</div>
+    <div class="global-prog">
+      <div class="global-bar-bg">
+        <div class="global-bar-fill" id="global-bar" style="width:0%"></div>
+      </div>
+      <div class="global-pct" id="global-pct">0%</div>
+    </div>
+    <div style="font-size:11px; color:var(--text3); margin-top:6px;">
+      Promedio de avance (%) sobre todas las tareas registradas
+    </div>
+  </div>
+
+  <!-- Area progress + Donut -->
+  <div class="two-col">
+    <div class="card">
+      <div class="card-title">Avance por área</div>
+      <div id="area-progress"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Distribución por estatus</div>
+      <div class="donut-wrap">
+        <div style="position:relative; width:110px; height:110px; flex-shrink:0;">
+          <canvas id="donut-chart" width="110" height="110"
+            role="img" aria-label="Distribución de tareas por estatus"></canvas>
+        </div>
+        <div class="donut-legend" id="donut-legend"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Responsables -->
+  <div class="section-label">Responsables y carga de trabajo</div>
+  <div class="card" style="margin-bottom: 10px;">
+    <div class="resp-grid" id="resp-chips"></div>
+    <div id="resp-bars"></div>
+  </div>
+
+  <!-- Tareas detenidas / en riesgo -->
+  <div class="section-label">⚠ Tareas detenidas o en riesgo</div>
+  <div class="card" style="margin-bottom: 10px;">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:34%">Tarea</th>
+            <th style="width:11%">Área</th>
+            <th style="width:13%">Responsable</th>
+            <th style="width:9%">Avance</th>
+            <th>Fase actual</th>
+            <th style="width:22%">Observación</th>
+          </tr>
+        </thead>
+        <tbody id="blocked-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Todas las tareas -->
+  <div class="section-label">Todas las tareas</div>
+  <div class="card" style="margin-bottom: 10px;">
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;" id="filter-btns">
+      <button class="btn btn-ghost active-filter" data-filter="all" onclick="filterTasks('all', this)">Todas</button>
+      <button class="btn btn-ghost" data-filter="Completada" onclick="filterTasks('Completada', this)">Completadas</button>
+      <button class="btn btn-ghost" data-filter="En proceso" onclick="filterTasks('En proceso', this)">En proceso</button>
+      <button class="btn btn-ghost" data-filter="Detenida" onclick="filterTasks('Detenida', this)">Detenidas</button>
+      <button class="btn btn-ghost" data-filter="No iniciada" onclick="filterTasks('No iniciada', this)">No iniciadas</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:30%">Tarea</th>
+            <th style="width:10%">Área</th>
+            <th style="width:12%">Responsable</th>
+            <th style="width:8%">Estatus</th>
+            <th style="width:8%">Avance</th>
+            <th style="width:12%">Inicio plan.</th>
+            <th style="width:12%">Fin plan.</th>
+            <th>Observaciones</th>
+          </tr>
+        </thead>
+        <tbody id="all-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Campos faltantes -->
+  <div class="section-label">🔗 Campos faltantes detectados</div>
+  <div class="card" style="margin-bottom: 10px;">
+    <div id="missing-list"></div>
+  </div>
+
+  <!-- Gantt -->
+  <div class="section-label">Línea de tiempo</div>
+  <div class="card">
+    <div class="gantt-legend">
+      <div class="gantt-leg-item"><div class="gantt-leg-dot" style="background:#1D9E75;"></div>Completada</div>
+      <div class="gantt-leg-item"><div class="gantt-leg-dot" style="background:#378ADD;"></div>En proceso</div>
+      <div class="gantt-leg-item"><div class="gantt-leg-dot" style="background:#BA7517;"></div>Detenida</div>
+      <div class="gantt-leg-item"><div class="gantt-leg-dot" style="background:#B4B2A9;"></div>Planeada</div>
+      <div class="gantt-leg-item"><div class="gantt-leg-dot" style="background:#E24B4A; width:3px; border-radius:2px;"></div>Hoy</div>
+    </div>
+    <div id="gantt-month-header" class="gantt-header"></div>
+    <div id="gantt-rows"></div>
+    <div id="gantt-month-footer" class="gantt-footer"></div>
+  </div>
+
+  <footer>
+    <span>Dashboard SoftExpert · Datos en tiempo real desde Google Sheets</span>
+    <span>
+      <a href="https://docs.google.com/spreadsheets/d/10XixJS-B_sfvtiIg5EHZ2hQ7n85hpsxPAlTnkDupLk0/edit" target="_blank">
+        Ver archivo fuente ↗
+      </a>
+    </span>
+  </footer>
+</div>
+
+<style>
+  .btn.active-filter { background: var(--text1); color: var(--bg); }
+</style>
+
+<script>
+// ─────────────────────────────────────────────
+//  CONFIG — solo cambia esta URL si mueves la hoja
+// ─────────────────────────────────────────────
+const SHEET_ID  = '10XixJS-B_sfvtiIg5EHZ2hQ7n85hpsxPAlTnkDupLk0';
+const GID       = '0';
+const CSV_URL   = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${GID}`;
+const SHEET_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit`;
+
+// Color maps
+const AREA_COLORS = {
+  'I+D':          '#7F77DD',
+  'Compras':      '#378ADD',
+  'Calidad':      '#1D9E75',
+  'Envasado':     '#BA7517',
+  'Comercial':    '#E24B4A',
+  'Sistemas':     '#888780',
+  'Mantenimiento':'#D85A30',
+};
+const STATUS_COLORS = {
+  'Completada':  '#1D9E75',
+  'En proceso':  '#378ADD',
+  'Detenida':    '#BA7517',
+  'No iniciada': '#B4B2A9',
+};
+const STATUS_BADGE = {
+  'Completada':  'b-green',
+  'En proceso':  'b-blue',
+  'Detenida':    'b-amber',
+  'No iniciada': 'b-gray',
+};
+const RESP_COLORS = [
+  {bg:'#CECBF6', tx:'#3C3489'},
+  {bg:'#9FE1CB', tx:'#085041'},
+  {bg:'#B5D4F4', tx:'#0C447C'},
+  {bg:'#FAC775', tx:'#633806'},
+  {bg:'#F5C4B3', tx:'#712B13'},
+  {bg:'#C0DD97', tx:'#27500A'},
+];
+
+let allTasks = [];
+let donutChart = null;
+
+// ─────────────────────────────────────────────
+//  DATA LOAD
+// ─────────────────────────────────────────────
+function setBanner(type, msg) {
+  const el = document.getElementById('status-banner');
+  el.className = '';
+  el.innerHTML = '';
+  if (type === 'loading') {
+    el.className = 'banner-loading';
+    el.innerHTML = `<div class="spinner"></div><span>${msg}</span>`;
+  } else if (type === 'error') {
+    el.className = 'banner-error';
+    el.innerHTML = `<span>⚠ ${msg}</span>`;
+  } else if (type === 'ok') {
+    el.className = 'banner-ok';
+    el.innerHTML = `<span>✓ ${msg}</span>`;
+    setTimeout(() => { el.style.display = 'none'; }, 3000);
+  }
+}
+
+async function loadData() {
+  setBanner('loading', 'Cargando datos desde Google Sheets…');
+  try {
+    const resp = await fetch(CSV_URL + '&t=' + Date.now());
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const text = await resp.text();
+    const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+    allTasks = parseTasks(parsed.data);
+    renderAll();
+    const now = new Date().toLocaleString('es-MX', {
+      day:'2-digit', month:'short', year:'numeric',
+      hour:'2-digit', minute:'2-digit'
+    });
+    document.getElementById('last-updated').textContent = `Actualizado: ${now}`;
+    setBanner('ok', 'Datos actualizados correctamente');
+  } catch (e) {
+    setBanner('error',
+      `No se pudieron cargar los datos. Verifica que la hoja esté publicada como CSV. (${e.message})`);
+    document.getElementById('last-updated').textContent = 'Error al cargar';
+  }
+}
+
+// ─────────────────────────────────────────────
+//  PARSE
+// ─────────────────────────────────────────────
+function parseTasks(rows) {
+  return rows.map(r => {
+    // Normalise column names (trim spaces)
+    const t = {};
+    Object.keys(r).forEach(k => { t[k.trim()] = (r[k] || '').trim(); });
+    return {
+      nombre:       t['Tarea']                        || '',
+      area:         t['Área']                         || t['Area'] || '',
+      fase:         t['Fase actual']                  || '',
+      estatus:      normalizeEstatus(t['Estatus']     || ''),
+      responsable:  t['Responsable']                  || '',
+      avance:       parseFloat(t['Avance (%)'])        || 0,
+      fechaInicio:  t['Fecha de inicio']              || '',
+      fechaFin:     t['Fecha de fin']                 || '',
+      duracion:     t['Duración']                     || t['Duracion'] || '',
+      fechaPlanInicio: t['Fecha planeada de inicio']  || '',
+      fechaPlanFin:    t['Fecha planeada de finalización'] || t['Fecha planeada de finalizacion'] || '',
+      observaciones:t['Observaciones']                || '',
+    };
+  }).filter(t => t.nombre.length > 1);
+}
+
+function normalizeEstatus(s) {
+  const low = s.toLowerCase();
+  if (low.includes('complet')) return 'Completada';
+  if (low.includes('proceso') || low.includes('process')) return 'En proceso';
+  if (low.includes('deten'))   return 'Detenida';
+  if (low.includes('no inici') || low === '') return 'No iniciada';
+  return s;
+}
+
+// ─────────────────────────────────────────────
+//  RENDER ALL
+// ─────────────────────────────────────────────
+function renderAll() {
+  renderKPIs();
+  renderAreaProgress();
+  renderDonut();
+  renderResponsables();
+  renderBlocked();
+  renderAllTasks('all');
+  renderMissing();
+  renderGantt();
+}
+
+// ─────────────────────────────────────────────
+//  KPIs
+// ─────────────────────────────────────────────
+function renderKPIs() {
+  const tasks = allTasks;
+  const total = tasks.length;
+  const comp  = tasks.filter(t => t.estatus === 'Completada').length;
+  const enp   = tasks.filter(t => t.estatus === 'En proceso').length;
+  const det   = tasks.filter(t => t.estatus === 'Detenida').length;
+  const noi   = tasks.filter(t => t.estatus === 'No iniciada').length;
+  const avg   = total > 0 ? Math.round(tasks.reduce((s,t) => s + t.avance, 0) / total) : 0;
+
+  document.getElementById('kpi-grid').innerHTML = `
+    <div class="kpi"><div class="kpi-label">Total de tareas</div><div class="kpi-value kv-gray">${total}</div><div class="kpi-sub">en el plan</div></div>
+    <div class="kpi"><div class="kpi-label">Completadas</div><div class="kpi-value kv-green">${comp}</div><div class="kpi-sub">${pct(comp,total)}% del total</div></div>
+    <div class="kpi"><div class="kpi-label">En proceso</div><div class="kpi-value kv-blue">${enp}</div><div class="kpi-sub">${pct(enp,total)}% activas</div></div>
+    <div class="kpi"><div class="kpi-label">Detenidas</div><div class="kpi-value kv-amber">${det}</div><div class="kpi-sub">requieren atención</div></div>
+    <div class="kpi"><div class="kpi-label">No iniciadas</div><div class="kpi-value kv-gray">${noi}</div><div class="kpi-sub">${pct(noi,total)}% pendientes</div></div>
+  `;
+
+  document.getElementById('global-bar').style.width = avg + '%';
+  document.getElementById('global-pct').textContent = avg + '%';
+}
+function pct(a, b) { return b > 0 ? Math.round(a/b*100) : 0; }
+
+// ─────────────────────────────────────────────
+//  AREA PROGRESS
+// ─────────────────────────────────────────────
+function renderAreaProgress() {
+  const areaMap = {};
+  allTasks.forEach(t => {
+    if (!t.area) return;
+    if (!areaMap[t.area]) areaMap[t.area] = [];
+    areaMap[t.area].push(t.avance);
+  });
+  const sorted = Object.entries(areaMap)
+    .map(([area, avs]) => ({ area, avg: Math.round(avs.reduce((a,b)=>a+b,0)/avs.length) }))
+    .sort((a,b) => b.avg - a.avg);
+
+  document.getElementById('area-progress').innerHTML = sorted.map(({ area, avg }) => {
+    const color = AREA_COLORS[area] || '#888780';
+    return `
+      <div class="prog-row">
+        <div class="prog-label" title="${area}">${area}</div>
+        <div class="prog-bg"><div class="prog-fill" style="width:${avg}%; background:${color};"></div></div>
+        <div class="prog-pct">${avg}%</div>
+      </div>`;
+  }).join('');
+}
+
+// ─────────────────────────────────────────────
+//  DONUT
+// ─────────────────────────────────────────────
+function renderDonut() {
+  const counts = { 'Completada':0, 'En proceso':0, 'Detenida':0, 'No iniciada':0 };
+  allTasks.forEach(t => { if (counts[t.estatus] !== undefined) counts[t.estatus]++; });
+
+  const labels = Object.keys(counts);
+  const data   = labels.map(l => counts[l]);
+  const colors = labels.map(l => STATUS_COLORS[l] || '#888');
+
+  if (donutChart) donutChart.destroy();
+  const ctx = document.getElementById('donut-chart').getContext('2d');
+  donutChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{ data, backgroundColor: colors, borderWidth: 0, hoverOffset: 4 }]
+    },
+    options: {
+      responsive: false, cutout: '72%',
+      plugins: { legend: { display: false }, tooltip: { enabled: true } }
+    }
+  });
+
+  document.getElementById('donut-legend').innerHTML = labels.map((l, i) => `
+    <div class="dleg-row">
+      <div class="dleg-dot" style="background:${colors[i]};"></div>
+      ${l} <strong style="margin-left:auto; padding-left:8px;">${data[i]}</strong>
+    </div>`).join('');
+}
+
+// ─────────────────────────────────────────────
+//  RESPONSABLES
+// ─────────────────────────────────────────────
+function renderResponsables() {
+  const respMap = {};
+  allTasks.forEach(t => {
+    if (!t.responsable || t.responsable.toLowerCase() === 'n/a') return;
+    respMap[t.responsable] = (respMap[t.responsable] || 0) + 1;
+  });
+  const sorted = Object.entries(respMap).sort((a,b) => b[1]-a[1]);
+  const max    = sorted[0]?.[1] || 1;
+
+  document.getElementById('resp-chips').innerHTML = sorted.map(([name], i) => {
+    const { bg, tx } = RESP_COLORS[i % RESP_COLORS.length];
+    const initials = name.split(' ').slice(0,2).map(w => w[0]).join('').toUpperCase();
+    return `<div class="resp-chip">
+      <div class="resp-avatar" style="background:${bg}; color:${tx};">${initials}</div>
+      ${name}
+    </div>`;
+  }).join('');
+
+  const barColors = ['#7F77DD','#1D9E75','#378ADD','#BA7517','#D85A30','#888780'];
+  document.getElementById('resp-bars').innerHTML = sorted.map(([name, count], i) => {
+    const w = Math.round(count/max*100);
+    return `
+      <div class="prog-row">
+        <div class="prog-label" title="${name}">${name.split(' ')[0]}</div>
+        <div class="prog-bg"><div class="prog-fill" style="width:${w}%; background:${barColors[i % barColors.length]};"></div></div>
+        <div class="prog-pct">${count} tar.</div>
+      </div>`;
+  }).join('');
+}
+
+// ─────────────────────────────────────────────
+//  BLOCKED TASKS TABLE
+// ─────────────────────────────────────────────
+function renderBlocked() {
+  const blocked = allTasks.filter(t => t.estatus === 'Detenida' || t.estatus === 'En proceso');
+  const tbody = document.getElementById('blocked-tbody');
+  if (!blocked.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="color:var(--text3); font-style:italic; padding:12px 0;">Sin tareas detenidas o en proceso.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = blocked.map(t => `
+    <tr>
+      <td>
+        <div class="td-name">${t.nombre}</div>
+        <div class="td-area">${t.area}</div>
+      </td>
+      <td><span class="badge ${STATUS_BADGE[t.estatus] || 'b-gray'}">${t.estatus}</span></td>
+      <td style="font-size:12px;">${t.responsable}</td>
+      <td><span class="badge b-gray">${t.avance}%</span></td>
+      <td style="font-size:11px; color:var(--text2);">${t.fase}</td>
+      <td class="td-note">${t.observaciones ? t.observaciones.substring(0,120) + (t.observaciones.length > 120 ? '…' : '') : '—'}</td>
+    </tr>`).join('');
+}
+
+// ─────────────────────────────────────────────
+//  ALL TASKS TABLE
+// ─────────────────────────────────────────────
+let currentFilter = 'all';
+function filterTasks(filter, btn) {
+  currentFilter = filter;
+  document.querySelectorAll('#filter-btns button').forEach(b => b.classList.remove('active-filter'));
+  btn.classList.add('active-filter');
+  renderAllTasks(filter);
+}
+
+function renderAllTasks(filter) {
+  const tasks = filter === 'all'
+    ? allTasks
+    : allTasks.filter(t => t.estatus === filter);
+  const tbody = document.getElementById('all-tbody');
+  if (!tasks.length) {
+    tbody.innerHTML = `<tr><td colspan="8" style="color:var(--text3); font-style:italic; padding:12px 0;">Sin tareas en esta categoría.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = tasks.map(t => `
+    <tr>
+      <td>
+        <div class="td-name">${t.nombre}</div>
+      </td>
+      <td><span class="badge b-gray" style="font-size:10px;">${t.area}</span></td>
+      <td style="font-size:11px;">${t.responsable}</td>
+      <td><span class="badge ${STATUS_BADGE[t.estatus] || 'b-gray'}">${t.estatus}</span></td>
+      <td>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <div style="width:36px; height:5px; background:var(--surface2); border-radius:99px; overflow:hidden;">
+            <div style="width:${t.avance}%; height:100%; background:${STATUS_COLORS[t.estatus] || '#888'}; border-radius:99px;"></div>
+          </div>
+          <span style="font-size:11px; color:var(--text3);">${t.avance}%</span>
+        </div>
+      </td>
+      <td style="font-size:11px; color:var(--text2);">${t.fechaPlanInicio || '—'}</td>
+      <td style="font-size:11px; color:var(--text2);">${t.fechaPlanFin    || '—'}</td>
+      <td class="td-note">${t.observaciones ? t.observaciones.substring(0,80) + (t.observaciones.length > 80 ? '…' : '') : '—'}</td>
+    </tr>`).join('');
+}
+
+// ─────────────────────────────────────────────
+//  MISSING FIELDS (auto-detected)
+// ─────────────────────────────────────────────
+function renderMissing() {
+  const issues = [];
+  allTasks.forEach(t => {
+    const missing = [];
+    if (!t.fechaPlanInicio && t.estatus !== 'Completada') missing.push('Fecha planeada de inicio');
+    if (!t.fechaPlanFin   && t.estatus !== 'Completada') missing.push('Fecha planeada de finalización');
+    if (!t.responsable)     missing.push('Responsable');
+    if (!t.area)            missing.push('Área');
+    if ((t.estatus === 'Completada') && !t.fechaFin) missing.push('Fecha de fin real');
+    if ((t.estatus === 'Completada') && !t.duracion) missing.push('Duración real');
+    if (missing.length) {
+      issues.push({ task: t.nombre, area: t.area || 'Sin área', missing });
+    }
+  });
+
+  const el = document.getElementById('missing-list');
+  if (!issues.length) {
+    el.innerHTML = `<p style="font-size:12px; color:var(--text3); font-style:italic; padding:4px 0;">No se detectaron campos faltantes.</p>`;
+    return;
+  }
+
+  const priority = issues.filter(i =>
+    i.missing.some(m => m.includes('Responsable') || m.includes('Área'))
+  );
+  const normal = issues.filter(i =>
+    !i.missing.some(m => m.includes('Responsable') || m.includes('Área'))
+  );
+  const sorted = [...priority, ...normal];
+
+  el.innerHTML = sorted.map(({ task, area, missing }) => {
+    const high = missing.some(m => m.includes('Responsable') || m.includes('Área'));
+    return `
+      <div class="missing-item">
+        <span class="missing-icon" style="color:${high ? 'var(--amber)' : 'var(--text3)'};">●</span>
+        <div style="flex:1; min-width:0;">
+          <div class="missing-name">${task}</div>
+          <div class="missing-fields">Falta: ${missing.join(' · ')}</div>
+          <a class="missing-link" href="${SHEET_URL}" target="_blank">
+            Completar en Google Sheets ↗
+          </a>
+        </div>
+        <span class="badge b-gray" style="flex-shrink:0; align-self:flex-start;">${area}</span>
+      </div>`;
+  }).join('');
+}
+
+// ─────────────────────────────────────────────
+//  GANTT
+// ─────────────────────────────────────────────
+function parseDate(s) {
+  if (!s) return null;
+  // Handles "1 nov 2025", "2025-11-01", "Nov 1 2025"
+  const months = {
+    ene:0,jan:0,feb:1,mar:2,abr:3,apr:3,
+    may:4,jun:5,jul:6,ago:7,aug:7,
+    sep:8,oct:9,nov:10,dic:11,dec:11
+  };
+  const clean = s.trim().toLowerCase().replace(/,/g, '');
+  // dd mmm yyyy
+  let m = clean.match(/^(\d{1,2})\s+([a-záéíóú]+)\s+(\d{4})$/);
+  if (m) {
+    const mo = months[m[2].substring(0,3)];
+    if (mo !== undefined) return new Date(+m[3], mo, +m[1]);
+  }
+  // yyyy-mm-dd
+  m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return new Date(+m[1], +m[2]-1, +m[3]);
+  // fallback
+  const d = new Date(s);
+  return isNaN(d) ? null : d;
+}
+
+function renderGantt() {
+  const withDates = allTasks.filter(t => {
+    const s = parseDate(t.fechaPlanInicio || t.fechaInicio);
+    const e = parseDate(t.fechaPlanFin   || t.fechaFin);
+    return s && e && e >= s;
+  }).sort((a,b) => {
+    const da = parseDate(a.fechaPlanInicio || a.fechaInicio);
+    const db = parseDate(b.fechaPlanInicio || b.fechaInicio);
+    return da - db;
+  });
+
+  if (!withDates.length) {
+    document.getElementById('gantt-rows').innerHTML =
+      `<p style="font-size:12px; color:var(--text3); padding:8px 0;">Sin tareas con fechas planeadas para mostrar.</p>`;
+    return;
+  }
+
+  const allStarts = withDates.map(t => parseDate(t.fechaPlanInicio || t.fechaInicio)).filter(Boolean);
+  const allEnds   = withDates.map(t => parseDate(t.fechaPlanFin   || t.fechaFin)  ).filter(Boolean);
+  const minDate   = new Date(Math.min(...allStarts));
+  const maxDate   = new Date(Math.max(...allEnds));
+  minDate.setDate(1);
+  maxDate.setMonth(maxDate.getMonth() + 1, 0);
+
+  const span = maxDate - minDate;
+  const today = new Date();
+  const todayPct = Math.max(0, Math.min(100, ((today - minDate) / span) * 100));
+
+  function pctOf(d) { return Math.max(0, Math.min(100, ((d - minDate) / span) * 100)); }
+
+  // Month labels
+  const months = [];
+  let cur = new Date(minDate.getFullYear(), minDate.getMonth(), 1);
+  while (cur <= maxDate) {
+    months.push({
+      label: cur.toLocaleString('es-MX', { month: 'short', year: '2-digit' }),
+      pct: pctOf(cur)
+    });
+    cur = new Date(cur.getFullYear(), cur.getMonth() + 1, 1);
+  }
+
+  const header = months.map(m =>
+    `<span style="position:absolute; left:${m.pct}%; transform:translateX(-50%);">${m.label}</span>`
+  ).join('');
+  document.getElementById('gantt-month-header').innerHTML =
+    `<span style="width:116px; flex-shrink:0;"></span><div style="flex:1; position:relative; height:16px;">${header}</div>`;
+
+  const ganttColors = {
+    'Completada': '#1D9E75',
+    'En proceso': '#378ADD',
+    'Detenida':   '#BA7517',
+    'No iniciada':'#B4B2A9',
+  };
+
+  document.getElementById('gantt-rows').innerHTML = withDates.map(t => {
+    const s = parseDate(t.fechaPlanInicio || t.fechaInicio);
+    const e = parseDate(t.fechaPlanFin   || t.fechaFin);
+    const left = pctOf(s);
+    const right = pctOf(e);
+    const width = Math.max(right - left, 0.5);
+    const color = ganttColors[t.estatus] || '#B4B2A9';
+    const short = t.nombre.length > 16 ? t.nombre.substring(0,16) + '…' : t.nombre;
+    return `
+      <div class="gantt-row">
+        <div class="gantt-name" title="${t.nombre}">${short}</div>
+        <div class="gantt-track">
+          <div class="gantt-today-line" style="left:${todayPct}%;"></div>
+          <div class="gantt-bar" style="left:${left}%; width:${width}%; background:${color};" title="${t.nombre}: ${s.toLocaleDateString('es-MX')} → ${e.toLocaleDateString('es-MX')}"></div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+// ─────────────────────────────────────────────
+//  INIT
+// ─────────────────────────────────────────────
+loadData();
+</script>
+</body>
+</html>
